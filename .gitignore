@@ -1,0 +1,31 @@
+# Unreal Engine generated / build output
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+*.tmp
+
+# IDE / project files (regenerated from the .uproject)
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.xcodeproj
+*.xcworkspace
+
+# OS cruft
+Thumbs.db
+ehthumbs.db
+.DS_Store
+
+# Keep: Source/, Config/, Content/ (incl. Content/Materials/M_TargetColor.uasset),
+# and UspsaShooter.uproject — these are the actual project.
+
+# Generated VS solution (new format)
+*.slnx
