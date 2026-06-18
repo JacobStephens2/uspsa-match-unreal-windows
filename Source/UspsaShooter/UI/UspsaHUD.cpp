@@ -139,7 +139,7 @@ void AUspsaHUD::DrawHUD()
 	// --- Controls hint (bottom-center, only before the buzzer) ---
 	if (State == EStageState::Ready)
 	{
-		DrawLineOfText(TEXT("WASD move · Mouse aim · LMB fire · R reload · ENTER buzzer"),
+		DrawLineOfText(TEXT("WASD move · Ctrl crouch · Mouse aim · LMB fire · R reload · ENTER buzzer"),
 			W * 0.5f - 260.f, H - 40.f, White, 1.f);
 	}
 }

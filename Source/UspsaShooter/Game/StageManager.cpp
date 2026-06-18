@@ -12,6 +12,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/SkyLight.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -76,24 +77,35 @@ void AStageManager::SpawnEnvironment()
 	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"),
 		FVector(700.f, 0.f, -27.f), FVector(45.f, 45.f, 0.5f), /*bBlocking*/ true);
 
-	// Sun — only if the level doesn't already have a directional light. Two
-	// directional lights "compete to be the single light", which flickers the
-	// ground as the renderer swaps which one is primary frame to frame.
+	// Sun, which also drives the sky atmosphere. Only if the level lacks one —
+	// two directional lights "compete to be the single light" and flicker.
 	if (!WorldAlreadyHas<ADirectionalLight>(World))
 	{
 		if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(
-				ADirectionalLight::StaticClass(), FTransform(FRotator(-52.f, -60.f, 0.f))))
+				ADirectionalLight::StaticClass(), FTransform(FRotator(-46.f, -50.f, 0.f))))
 		{
 			if (UDirectionalLightComponent* LC = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 			{
 				LC->SetMobility(EComponentMobility::Movable);
-				LC->SetIntensity(4.0f);
+				LC->SetIntensity(6.0f);
+				LC->SetAtmosphereSunLight(true);
 			}
 			Props.Add(Sun);
 		}
 	}
 
-	// Ambient fill so the scene is not pitch black — only if none exists already.
+	// A physical sky so the background isn't a black void; gives the scene a blue
+	// sky and feeds the sky light below for ambient fill.
+	if (!WorldAlreadyHas<ASkyAtmosphere>(World))
+	{
+		if (AActor* Atmo = World->SpawnActor<ASkyAtmosphere>(ASkyAtmosphere::StaticClass()))
+		{
+			Props.Add(Atmo);
+		}
+	}
+
+	// Sky light with real-time capture → ambient from the sky, so shadows on the
+	// cover/targets are lifted instead of near-black.
 	if (!WorldAlreadyHas<ASkyLight>(World))
 	{
 		if (ASkyLight* Sky = World->SpawnActor<ASkyLight>(ASkyLight::StaticClass()))
@@ -102,9 +114,8 @@ void AStageManager::SpawnEnvironment()
 			{
 				SLC->SetMobility(EComponentMobility::Movable);
 				SLC->SourceType = SLS_CapturedScene;
-				SLC->SetIntensity(1.5f);
-				SLC->bLowerHemisphereIsBlack = false;
-				SLC->RecaptureSky();
+				SLC->SetRealTimeCaptureEnabled(true);
+				SLC->SetIntensity(1.0f);
 			}
 			Props.Add(Sky);
 		}

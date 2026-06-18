@@ -47,9 +47,17 @@ AUspsaCharacter::AUspsaCharacter()
 	// an angled grip, and a small hammer at the rear.
 	GunFrame   = AddGunPart(TEXT("GunFrame"),   Cube, FVector(0.f, 0.f, 0.f),     FRotator(0.f, 0.f, 0.f),  FVector(0.10f, 0.028f, 0.05f));
 	GunBarrel  = AddGunPart(TEXT("GunBarrel"),  Cyl,  FVector(7.0f, 0.f, 1.2f),   FRotator(90.f, 0.f, 0.f), FVector(0.016f, 0.016f, 0.09f));
-	GunChamber = AddGunPart(TEXT("GunChamber"), Cyl,  FVector(1.6f, 0.f, 0.4f),   FRotator(90.f, 0.f, 0.f), FVector(0.034f, 0.034f, 0.035f));
+	// Beefier, more forward cylinder so the revolver "bulge" reads clearly.
+	GunChamber = AddGunPart(TEXT("GunChamber"), Cyl,  FVector(1.9f, 0.f, 0.4f),   FRotator(90.f, 0.f, 0.f), FVector(0.046f, 0.046f, 0.042f));
 	GunGrip    = AddGunPart(TEXT("GunGrip"),    Cube, FVector(-3.2f, 0.f, -4.6f), FRotator(24.f, 0.f, 0.f), FVector(0.034f, 0.024f, 0.075f));
 	GunHammer  = AddGunPart(TEXT("GunHammer"),  Cube, FVector(-4.3f, 0.f, 2.2f),  FRotator(0.f, 0.f, 0.f),  FVector(0.022f, 0.016f, 0.022f));
+
+	// Detail: front sight, ejector rod under the barrel, trigger + trigger guard.
+	AddGunPart(TEXT("GunFrontSight"),  Cube, FVector(11.0f, 0.f, 2.7f),  FRotator(0.f, 0.f, 0.f),  FVector(0.008f, 0.006f, 0.020f));
+	AddGunPart(TEXT("GunEjector"),     Cyl,  FVector(5.5f, 0.f, -0.9f),  FRotator(90.f, 0.f, 0.f), FVector(0.010f, 0.010f, 0.070f));
+	AddGunPart(TEXT("GunGuardFront"),  Cube, FVector(0.9f, 0.f, -2.4f),  FRotator(0.f, 0.f, 0.f),  FVector(0.006f, 0.010f, 0.032f));
+	AddGunPart(TEXT("GunGuardBottom"), Cube, FVector(-0.3f, 0.f, -3.1f), FRotator(0.f, 0.f, 0.f),  FVector(0.026f, 0.010f, 0.006f));
+	AddGunPart(TEXT("GunTrigger"),     Cube, FVector(0.3f, 0.f, -1.9f),  FRotator(0.f, 0.f, 0.f),  FVector(0.005f, 0.006f, 0.013f));
 
 	Weapon = CreateDefaultSubobject<UWeaponComponent>(TEXT("Weapon"));
 	// (UWeaponComponent defaults model the 8-shot revolver.)
@@ -58,6 +66,11 @@ AUspsaCharacter::AUspsaCharacter()
 	bUseControllerRotationYaw = true;
 	GetCharacterMovement()->bOrientRotationToMovement = false;
 	GetCharacterMovement()->MaxWalkSpeed = 600.f;
+
+	// Crouching.
+	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+	GetCharacterMovement()->CrouchedHalfHeight = 50.f;
+	GetCharacterMovement()->MaxWalkSpeedCrouched = 260.f;
 }
 
 UStaticMeshComponent* AUspsaCharacter::AddGunPart(FName Name, UStaticMesh* PartMesh,
@@ -92,21 +105,29 @@ void AUspsaCharacter::BeginPlay()
 	// brown grip. Uses M_TargetColor's "Color" parameter via dynamic instances.
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(
 		nullptr, TEXT("/Game/Materials/M_TargetColor.M_TargetColor"));
-	auto Paint = [&](UStaticMeshComponent* C, const FLinearColor& Col)
+
+	// Paint every revolver part: brown grip, brighter steel cylinder, gunmetal
+	// for the rest (so the detail pieces added later are coloured too).
+	TArray<USceneComponent*> Parts;
+	if (WeaponRoot)
 	{
-		if (C)
+		WeaponRoot->GetChildrenComponents(true, Parts);
+	}
+	for (USceneComponent* P : Parts)
+	{
+		UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(P);
+		if (!SM)
 		{
-			if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0, Base))
-			{
-				M->SetVectorParameterValue(TEXT("Color"), Col);
-			}
+			continue;
 		}
-	};
-	Paint(GunFrame,   FLinearColor(0.045f, 0.045f, 0.055f));
-	Paint(GunBarrel,  FLinearColor(0.045f, 0.045f, 0.055f));
-	Paint(GunChamber, FLinearColor(0.18f, 0.18f, 0.22f));
-	Paint(GunHammer,  FLinearColor(0.18f, 0.18f, 0.22f));
-	Paint(GunGrip,    FLinearColor(0.22f, 0.11f, 0.04f));
+		FLinearColor Col(0.05f, 0.05f, 0.06f); // gunmetal
+		if (SM == GunGrip)         Col = FLinearColor(0.22f, 0.11f, 0.04f); // walnut grip
+		else if (SM == GunChamber) Col = FLinearColor(0.17f, 0.17f, 0.21f); // bright steel
+		if (UMaterialInstanceDynamic* M = SM->CreateDynamicMaterialInstance(0, Base))
+		{
+			M->SetVectorParameterValue(TEXT("Color"), Col);
+		}
+	}
 }
 
 void AUspsaCharacter::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const
@@ -197,6 +218,8 @@ void AUspsaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindAction("Reload", IE_Pressed, this, &AUspsaCharacter::OnReload);
 	PlayerInputComponent->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
 	PlayerInputComponent->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
+	PlayerInputComponent->BindAction("Crouch", IE_Pressed, this, &AUspsaCharacter::OnStartCrouch);
+	PlayerInputComponent->BindAction("Crouch", IE_Released, this, &AUspsaCharacter::OnStopCrouch);
 }
 
 void AUspsaCharacter::MoveForward(float Value)
@@ -245,6 +268,19 @@ void AUspsaCharacter::OnReload()
 	{
 		Weapon->StartReload();
 	}
+}
+
+void AUspsaCharacter::OnStartCrouch()
+{
+	if (!bDead)
+	{
+		Crouch();
+	}
+}
+
+void AUspsaCharacter::OnStopCrouch()
+{
+	UnCrouch();
 }
 
 float AUspsaCharacter::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,

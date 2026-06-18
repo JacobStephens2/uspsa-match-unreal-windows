@@ -76,6 +76,8 @@ private:
 	void OnFirePressed();
 	void OnFireReleased();
 	void OnReload();
+	void OnStartCrouch();
+	void OnStopCrouch();
 
 	void Die();
 
