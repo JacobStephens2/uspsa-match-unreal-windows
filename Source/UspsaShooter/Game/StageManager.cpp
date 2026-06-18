@@ -8,6 +8,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/DirectionalLight.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/SkyLight.h"
@@ -75,7 +77,8 @@ void AStageManager::SpawnEnvironment()
 	// Z-fight and shimmer ("flashing ground"). The small offset lets a level
 	// floor win cleanly while ours still fills any area beyond it.
 	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"),
-		FVector(700.f, 0.f, -27.f), FVector(45.f, 45.f, 0.5f), /*bBlocking*/ true);
+		FVector(700.f, 0.f, -27.f), FVector(45.f, 45.f, 0.5f), /*bBlocking*/ true,
+		FLinearColor(0.55f, 0.55f, 0.58f)); // light concrete floor
 
 	// Sun, which also drives the sky atmosphere. Only if the level lacks one —
 	// two directional lights "compete to be the single light" and flicker.
@@ -115,7 +118,7 @@ void AStageManager::SpawnEnvironment()
 				SLC->SetMobility(EComponentMobility::Movable);
 				SLC->SourceType = SLS_CapturedScene;
 				SLC->SetRealTimeCaptureEnabled(true);
-				SLC->SetIntensity(1.0f);
+				SLC->SetIntensity(3.0f); // stronger ambient so shadowed faces aren't dark
 			}
 			Props.Add(Sky);
 		}
@@ -165,9 +168,10 @@ void AStageManager::SpawnStageTwo()
 	// ranchero can engage as soon as the buzzer sounds while the player still
 	// has cover to move to. (A block straight down the centerline used to mask
 	// the player from the enemy, so he never got a shot.)
-	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(450.f, -380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true);
-	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(700.f,  380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true);
-	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(1000.f, -300.f, 70.f), FVector(0.6f, 3.f, 1.4f), true);
+	const FLinearColor CoverGray(0.45f, 0.45f, 0.48f);
+	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(450.f, -380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, CoverGray);
+	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(700.f,  380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, CoverGray);
+	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(1000.f, -300.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, CoverGray);
 
 	// A couple of paper targets and one popper still count as part of the stage.
 	SpawnTarget(APaperTarget::StaticClass(), FVector(700.f, -320.f, 130.f), Face, false);
@@ -230,7 +234,8 @@ ARancheroEnemy* AStageManager::SpawnRanchero(const FVector& Loc)
 	return Enemy;
 }
 
-AActor* AStageManager::SpawnProp(const TCHAR* MeshPath, const FVector& Loc, const FVector& Scale, bool bBlocking)
+AActor* AStageManager::SpawnProp(const TCHAR* MeshPath, const FVector& Loc, const FVector& Scale, bool bBlocking,
+	const FLinearColor& Color)
 {
 	UWorld* World = GetWorld();
 	if (!World)
@@ -255,6 +260,16 @@ AActor* AStageManager::SpawnProp(const TCHAR* MeshPath, const FVector& Loc, cons
 	}
 	MeshComp->SetWorldScale3D(Scale);
 	MeshComp->SetWorldLocation(Loc);
+
+	// Tint via M_TargetColor so props read as a defined colour (lighter concrete /
+	// floor) instead of dark default gray under ambient-only faces.
+	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_TargetColor.M_TargetColor")))
+	{
+		if (UMaterialInstanceDynamic* MID = MeshComp->CreateDynamicMaterialInstance(0, Base))
+		{
+			MID->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+	}
 
 	if (bBlocking)
 	{

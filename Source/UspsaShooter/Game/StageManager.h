@@ -65,7 +65,8 @@ private:
 
 	AShootableTarget* SpawnTarget(TSubclassOf<AShootableTarget> Class, const FVector& Loc, const FRotator& Rot, bool bNoShoot);
 	ARancheroEnemy* SpawnRanchero(const FVector& Loc);
-	AActor* SpawnProp(const TCHAR* MeshPath, const FVector& Loc, const FVector& Scale, bool bBlocking);
+	AActor* SpawnProp(const TCHAR* MeshPath, const FVector& Loc, const FVector& Scale, bool bBlocking,
+		const FLinearColor& Color = FLinearColor(0.5f, 0.5f, 0.5f));
 
 	UFUNCTION()
 	void HandleTargetNeutralized(AShootableTarget* Target);

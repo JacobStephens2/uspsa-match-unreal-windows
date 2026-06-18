@@ -8,6 +8,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 UStaticMeshComponent* ARancheroEnemy::MakeShape(FName Name, const TCHAR* MeshPath)
 {
@@ -73,6 +75,24 @@ void ARancheroEnemy::BeginPlay()
 {
 	Super::BeginPlay();
 	Health = MaxHealth;
+
+	// Give the ranchero a readable palette: red serape, skin-tone head, brown hat.
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Game/Materials/M_TargetColor.M_TargetColor"));
+	auto Paint = [&](UStaticMeshComponent* C, const FLinearColor& Col)
+	{
+		if (C)
+		{
+			if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0, Base))
+			{
+				M->SetVectorParameterValue(TEXT("Color"), Col);
+			}
+		}
+	};
+	Paint(Body,     FLinearColor(0.50f, 0.14f, 0.12f)); // red serape
+	Paint(Head,     FLinearColor(0.72f, 0.52f, 0.38f)); // skin
+	Paint(HatBrim,  FLinearColor(0.22f, 0.13f, 0.05f)); // brown hat
+	Paint(HatCrown, FLinearColor(0.22f, 0.13f, 0.05f));
 }
 
 void ARancheroEnemy::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const
