@@ -41,8 +41,16 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "USPSA")
 	TObjectPtr<UCameraComponent> Camera;
 
+	// First-person revolver, assembled from primitives under one root that the
+	// reload/recoil animation drives.
 	UPROPERTY(VisibleAnywhere, Category = "USPSA")
-	TObjectPtr<UStaticMeshComponent> WeaponMesh;
+	TObjectPtr<USceneComponent> WeaponRoot;
+
+	UPROPERTY(VisibleAnywhere, Category = "USPSA") TObjectPtr<UStaticMeshComponent> GunFrame;
+	UPROPERTY(VisibleAnywhere, Category = "USPSA") TObjectPtr<UStaticMeshComponent> GunBarrel;
+	UPROPERTY(VisibleAnywhere, Category = "USPSA") TObjectPtr<UStaticMeshComponent> GunChamber;
+	UPROPERTY(VisibleAnywhere, Category = "USPSA") TObjectPtr<UStaticMeshComponent> GunGrip;
+	UPROPERTY(VisibleAnywhere, Category = "USPSA") TObjectPtr<UStaticMeshComponent> GunHammer;
 
 	UPROPERTY(VisibleAnywhere, Category = "USPSA")
 	TObjectPtr<UWeaponComponent> Weapon;
@@ -65,7 +73,11 @@ private:
 
 	void Die();
 
-	// Procedural weapon animation (the placeholder gun mesh has no skeleton).
+	// Build one piece of the revolver, parented to WeaponRoot.
+	UStaticMeshComponent* AddGunPart(FName Name, class UStaticMesh* PartMesh,
+		const FVector& Loc, const FRotator& Rot, const FVector& Scale);
+
+	// Procedural weapon animation (the primitive gun has no skeleton).
 	void UpdateWeaponPose(float DeltaSeconds);
 	FVector BaseWeaponLoc = FVector::ZeroVector;
 	FRotator BaseWeaponRot = FRotator::ZeroRotator;

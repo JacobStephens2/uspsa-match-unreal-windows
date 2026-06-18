@@ -4,6 +4,9 @@
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Kismet/GameplayStatics.h"
@@ -20,27 +23,53 @@ AUspsaCharacter::AUspsaCharacter()
 	Camera->SetRelativeLocation(FVector(0.f, 0.f, 70.f));
 	Camera->bUsePawnControlRotation = true;
 
-	// A simple visible "pistol" block so there is something on screen.
-	WeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMesh"));
-	WeaponMesh->SetupAttachment(Camera);
-	WeaponMesh->SetRelativeLocation(FVector(30.f, 12.f, -12.f));
-	WeaponMesh->SetRelativeScale3D(FVector(0.18f, 0.06f, 0.12f));
-	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	WeaponMesh->CastShadow = false;
+	// The player capsule must block the weapon trace channel (ECC_Visibility) so
+	// the ranchero's hitscan actually connects (otherwise it passes through us).
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	// First-person revolver assembled from primitives. WeaponRoot is the unit-
+	// scaled pivot the reload/recoil animation drives; parts hang off it (so a
+	// non-uniform part scale never shears its siblings). Units below are cm.
+	WeaponRoot = CreateDefaultSubobject<USceneComponent>(TEXT("WeaponRoot"));
+	WeaponRoot->SetupAttachment(Camera);
+	WeaponRoot->SetRelativeLocation(FVector(22.f, 9.f, -10.f));
+
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (CubeMesh.Succeeded())
-	{
-		WeaponMesh->SetStaticMesh(CubeMesh.Object);
-	}
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Cube = CubeMesh.Succeeded() ? CubeMesh.Object : nullptr;
+	UStaticMesh* Cyl = CylMesh.Succeeded() ? CylMesh.Object : nullptr;
+
+	// Frame, then barrel + chamber (cylinders laid along the forward axis),
+	// an angled grip, and a small hammer at the rear.
+	GunFrame   = AddGunPart(TEXT("GunFrame"),   Cube, FVector(0.f, 0.f, 0.f),     FRotator(0.f, 0.f, 0.f),  FVector(0.10f, 0.028f, 0.05f));
+	GunBarrel  = AddGunPart(TEXT("GunBarrel"),  Cyl,  FVector(7.0f, 0.f, 1.2f),   FRotator(90.f, 0.f, 0.f), FVector(0.016f, 0.016f, 0.09f));
+	GunChamber = AddGunPart(TEXT("GunChamber"), Cyl,  FVector(1.6f, 0.f, 0.4f),   FRotator(90.f, 0.f, 0.f), FVector(0.034f, 0.034f, 0.035f));
+	GunGrip    = AddGunPart(TEXT("GunGrip"),    Cube, FVector(-3.2f, 0.f, -4.6f), FRotator(24.f, 0.f, 0.f), FVector(0.034f, 0.024f, 0.075f));
+	GunHammer  = AddGunPart(TEXT("GunHammer"),  Cube, FVector(-4.3f, 0.f, 2.2f),  FRotator(0.f, 0.f, 0.f),  FVector(0.022f, 0.016f, 0.022f));
 
 	Weapon = CreateDefaultSubobject<UWeaponComponent>(TEXT("Weapon"));
-	// Tack-driving competition pistol: no spread, scores on targets.
-	// (Defaults in UWeaponComponent already suit the player.)
+	// (UWeaponComponent defaults model the 8-shot revolver.)
 
 	// Let the controller rotation drive yaw; movement faces input direction off.
 	bUseControllerRotationYaw = true;
 	GetCharacterMovement()->bOrientRotationToMovement = false;
 	GetCharacterMovement()->MaxWalkSpeed = 600.f;
+}
+
+UStaticMeshComponent* AUspsaCharacter::AddGunPart(FName Name, UStaticMesh* PartMesh,
+	const FVector& Loc, const FRotator& Rot, const FVector& Scale)
+{
+	UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+	C->SetupAttachment(WeaponRoot);
+	if (PartMesh)
+	{
+		C->SetStaticMesh(PartMesh);
+	}
+	C->SetRelativeLocationAndRotation(Loc, Rot);
+	C->SetRelativeScale3D(Scale);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCastShadow(false);
+	return C;
 }
 
 void AUspsaCharacter::BeginPlay()
@@ -49,11 +78,31 @@ void AUspsaCharacter::BeginPlay()
 	Health = MaxHealth;
 
 	// Remember the gun's rest pose so the reload/recoil animation can return to it.
-	if (WeaponMesh)
+	if (WeaponRoot)
 	{
-		BaseWeaponLoc = WeaponMesh->GetRelativeLocation();
-		BaseWeaponRot = WeaponMesh->GetRelativeRotation();
+		BaseWeaponLoc = WeaponRoot->GetRelativeLocation();
+		BaseWeaponRot = WeaponRoot->GetRelativeRotation();
 	}
+
+	// Paint the revolver: gunmetal frame/barrel, brighter steel chamber/hammer,
+	// brown grip. Uses M_TargetColor's "Color" parameter via dynamic instances.
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Game/Materials/M_TargetColor.M_TargetColor"));
+	auto Paint = [&](UStaticMeshComponent* C, const FLinearColor& Col)
+	{
+		if (C)
+		{
+			if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0, Base))
+			{
+				M->SetVectorParameterValue(TEXT("Color"), Col);
+			}
+		}
+	};
+	Paint(GunFrame,   FLinearColor(0.045f, 0.045f, 0.055f));
+	Paint(GunBarrel,  FLinearColor(0.045f, 0.045f, 0.055f));
+	Paint(GunChamber, FLinearColor(0.18f, 0.18f, 0.22f));
+	Paint(GunHammer,  FLinearColor(0.18f, 0.18f, 0.22f));
+	Paint(GunGrip,    FLinearColor(0.22f, 0.11f, 0.04f));
 }
 
 void AUspsaCharacter::GetActorEyesViewPoint(FVector& OutLocation, FRotator& OutRotation) const
@@ -87,7 +136,7 @@ void AUspsaCharacter::Tick(float DeltaSeconds)
 
 void AUspsaCharacter::UpdateWeaponPose(float /*DeltaSeconds*/)
 {
-	if (!WeaponMesh || !Weapon)
+	if (!WeaponRoot || !Weapon)
 	{
 		return;
 	}
@@ -104,8 +153,8 @@ void AUspsaCharacter::UpdateWeaponPose(float /*DeltaSeconds*/)
 	const FVector RecoilLoc(-3.5f * RecoilAlpha, 0.f, 0.f);
 	const FRotator RecoilRot(-7.f * RecoilAlpha, 0.f, 0.f);
 
-	WeaponMesh->SetRelativeLocation(BaseWeaponLoc + ReloadLoc + RecoilLoc);
-	WeaponMesh->SetRelativeRotation(BaseWeaponRot + ReloadRot + RecoilRot);
+	WeaponRoot->SetRelativeLocation(BaseWeaponLoc + ReloadLoc + RecoilLoc);
+	WeaponRoot->SetRelativeRotation(BaseWeaponRot + ReloadRot + RecoilRot);
 }
 
 void AUspsaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
