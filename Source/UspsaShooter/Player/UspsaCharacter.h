@@ -35,6 +35,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "USPSA") bool IsDead() const { return bDead; }
 	UFUNCTION(BlueprintPure, Category = "USPSA") UWeaponComponent* GetWeapon() const { return Weapon; }
 
+	/** 0..1 strength of the on-hit red screen flash (read by the HUD). */
+	UFUNCTION(BlueprintPure, Category = "USPSA") float GetHitFlashAlpha() const { return HitFlashAlpha; }
+
+	/** Kick off the damage feedback (red flash + camera shake). */
+	void TriggerHitFeedback();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -82,4 +88,7 @@ private:
 	FVector BaseWeaponLoc = FVector::ZeroVector;
 	FRotator BaseWeaponRot = FRotator::ZeroRotator;
 	float RecoilAlpha = 0.f;
+
+	float HitFlashAlpha = 0.f; // red screen-edge flash, drawn by the HUD
+	float ShakeAlpha = 0.f;    // camera-shake impulse on taking a hit
 };

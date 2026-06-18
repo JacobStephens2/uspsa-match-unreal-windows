@@ -7,6 +7,12 @@
 #include "UI/UspsaHUD.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+#include "GameFramework/PlayerController.h"
+#include "TimerManager.h"
 
 AUspsaGameMode::AUspsaGameMode()
 {
@@ -24,6 +30,12 @@ void AUspsaGameMode::BeginPlay()
 	{
 		StageNumber = GI->CurrentStage;
 	}
+	// Allow -Stage=N on the command line to force a stage (used by -AutoShot QA).
+	int32 StageArg = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("Stage="), StageArg) && StageArg > 0)
+	{
+		StageNumber = StageArg;
+	}
 
 	Audio = NewObject<UUspsaAudioManager>(this);
 	Audio->Initialize(GetWorld());
@@ -32,6 +44,40 @@ void AUspsaGameMode::BeginPlay()
 	if (StageManager)
 	{
 		StageManager->BuildStage(StageNumber);
+	}
+
+	// Headless visual QA: capture a frame a couple seconds in, then quit.
+	if (FParse::Param(FCommandLine::Get(), TEXT("AutoShot")))
+	{
+		GetWorldTimerManager().SetTimer(AutoShotTimer, this, &AUspsaGameMode::TakeAutoShot, 2.5f, false);
+	}
+}
+
+void AUspsaGameMode::TakeAutoShot()
+{
+	// Optionally force the damage feedback so a screenshot can verify it.
+	if (FParse::Param(FCommandLine::Get(), TEXT("FlashTest")))
+	{
+		if (AUspsaCharacter* C = Cast<AUspsaCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+		{
+			C->TriggerHitFeedback();
+		}
+	}
+
+	const FString Path = FPaths::ProjectSavedDir() / TEXT("Screenshots/autoshot.png");
+	FScreenshotRequest::RequestScreenshot(Path, /*bShowUI=*/true, /*bAddFilenameSuffix=*/false);
+
+	GetWorldTimerManager().SetTimer(QuitTimer, this, &AUspsaGameMode::QuitAutoShot, 1.5f, false);
+}
+
+void AUspsaGameMode::QuitAutoShot()
+{
+	if (UWorld* W = GetWorld())
+	{
+		if (APlayerController* PC = W->GetFirstPlayerController())
+		{
+			PC->ConsoleCommand(TEXT("quit"));
+		}
 	}
 }
 

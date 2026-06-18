@@ -47,4 +47,10 @@ private:
 	UPROPERTY() TObjectPtr<UUspsaAudioManager> Audio;
 
 	void ReloadLevel();
+
+	// Headless screenshot mode (-AutoShot [-FlashTest] [-Stage=N]) for visual QA.
+	void TakeAutoShot();
+	void QuitAutoShot();
+	FTimerHandle AutoShotTimer;
+	FTimerHandle QuitTimer;
 };

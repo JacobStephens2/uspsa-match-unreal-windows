@@ -52,6 +52,21 @@ void AUspsaHUD::DrawHUD()
 	const float W = Canvas->SizeX;
 	const float H = Canvas->SizeY;
 
+	// --- Damage vignette: red screen-edge flash when recently hit. ---
+	if (AUspsaCharacter* HitChar = Cast<AUspsaCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		const float A = HitChar->GetHitFlashAlpha();
+		if (A > 0.01f)
+		{
+			const float Th = H * 0.16f; // border thickness
+			const FLinearColor Flash(1.f, 0.f, 0.f, A * 0.55f);
+			DrawRect(Flash, 0.f, 0.f, W, Th);          // top
+			DrawRect(Flash, 0.f, H - Th, W, Th);       // bottom
+			DrawRect(Flash, 0.f, 0.f, Th, H);          // left
+			DrawRect(Flash, W - Th, 0.f, Th, H);       // right
+		}
+	}
+
 	AUspsaGameMode* GM = Cast<AUspsaGameMode>(UGameplayStatics::GetGameMode(this));
 	AStageManager* Stage = GM ? GM->GetStageManager() : nullptr;
 	if (!Stage)

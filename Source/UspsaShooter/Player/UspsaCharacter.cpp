@@ -32,7 +32,11 @@ AUspsaCharacter::AUspsaCharacter()
 	// non-uniform part scale never shears its siblings). Units below are cm.
 	WeaponRoot = CreateDefaultSubobject<USceneComponent>(TEXT("WeaponRoot"));
 	WeaponRoot->SetupAttachment(Camera);
-	WeaponRoot->SetRelativeLocation(FVector(22.f, 9.f, -10.f));
+	// Lower-right hold, angled inward and tipped up so the cylinder + grip read
+	// as a revolver (not just a barrel receding downrange). Uniform scale = no shear.
+	WeaponRoot->SetRelativeLocation(FVector(17.f, 7.f, -6.5f));
+	WeaponRoot->SetRelativeRotation(FRotator(5.f, -13.f, 0.f));
+	WeaponRoot->SetRelativeScale3D(FVector(0.82f));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -132,6 +136,28 @@ void AUspsaCharacter::Tick(float DeltaSeconds)
 
 	RecoilAlpha = FMath::FInterpTo(RecoilAlpha, 0.f, DeltaSeconds, 12.f);
 	UpdateWeaponPose(DeltaSeconds);
+
+	// Damage feedback decay + camera shake (positional jitter, which survives
+	// bUsePawnControlRotation unlike a relative-rotation shake).
+	HitFlashAlpha = FMath::FInterpTo(HitFlashAlpha, 0.f, DeltaSeconds, 2.5f);
+	ShakeAlpha = FMath::FInterpTo(ShakeAlpha, 0.f, DeltaSeconds, 8.f);
+	if (Camera)
+	{
+		FVector Off = FVector::ZeroVector;
+		if (ShakeAlpha > 0.001f && GetWorld())
+		{
+			const float T = GetWorld()->GetTimeSeconds();
+			const float Amp = 7.f * ShakeAlpha;
+			Off = FVector(0.f, FMath::Sin(T * 90.f) * Amp, FMath::Cos(T * 73.f) * Amp);
+		}
+		Camera->SetRelativeLocation(FVector(0.f, 0.f, 70.f) + Off);
+	}
+}
+
+void AUspsaCharacter::TriggerHitFeedback()
+{
+	HitFlashAlpha = 1.f;
+	ShakeAlpha = 1.f;
 }
 
 void AUspsaCharacter::UpdateWeaponPose(float /*DeltaSeconds*/)
@@ -231,6 +257,9 @@ float AUspsaCharacter::TakeDamage(float DamageAmount, const FDamageEvent& Damage
 
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	Health = FMath::Max(0.f, Health - DamageAmount);
+
+	// Visceral feedback: red screen-edge flash + camera shake.
+	TriggerHitFeedback();
 
 	if (Health <= 0.f)
 	{
