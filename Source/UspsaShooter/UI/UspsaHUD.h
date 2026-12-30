@@ -18,5 +18,7 @@ public:
 
 private:
 	void DrawCrosshair();
-	void DrawLineOfText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale = 1.f);
+	/** Positions and sizes are for a 720-pixel-high window; everything scales from there. */
+	float Unit = 1.f;
+	void DrawLineOfText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale = 1.f, bool bCentre = false);
 };

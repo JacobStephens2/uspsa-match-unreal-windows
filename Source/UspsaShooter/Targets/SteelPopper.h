@@ -18,6 +18,7 @@ public:
 
 	virtual EUspsaScoreZone ResolveShot(const FHitResult& Hit) override;
 
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 private:

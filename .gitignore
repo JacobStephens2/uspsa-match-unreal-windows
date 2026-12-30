@@ -4,6 +4,7 @@ Build/
 DerivedDataCache/
 Intermediate/
 Saved/
+Archive/
 *.tmp
 
 # IDE / project files (regenerated from the .uproject)

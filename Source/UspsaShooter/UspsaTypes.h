@@ -25,6 +25,7 @@ UENUM(BlueprintType)
 enum class EStageState : uint8
 {
 	Ready    UMETA(DisplayName = "Ready (Make Ready)"),
+	Standby  UMETA(DisplayName = "Standby (waiting for the buzzer)"),
 	Running  UMETA(DisplayName = "Running"),
 	Clear    UMETA(DisplayName = "Stage Clear"),
 	Failed   UMETA(DisplayName = "Stage Failed (Shooter Down)")

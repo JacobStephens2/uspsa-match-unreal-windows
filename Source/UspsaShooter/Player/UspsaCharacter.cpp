@@ -1,6 +1,7 @@
 #include "Player/UspsaCharacter.h"
 #include "Weapons/WeaponComponent.h"
 #include "Game/UspsaGameMode.h"
+#include "Game/StageManager.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -16,6 +17,8 @@ AUspsaCharacter::AUspsaCharacter()
 	PrimaryActorTick.bCanEverTick = true;
 
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 90.f);
+	// Shots are traced on this channel, which a pawn's capsule lets through by default.
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	// First-person camera at eye height, driven by the controller's rotation.
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
@@ -24,7 +27,7 @@ AUspsaCharacter::AUspsaCharacter()
 	Camera->bUsePawnControlRotation = true;
 
 	// The player capsule must block the weapon trace channel (ECC_Visibility) so
-	// the ranchero's hitscan actually connects (otherwise it passes through us).
+	// the gunman's hitscan actually connects (otherwise it passes through us).
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	// First-person revolver assembled from primitives. WeaponRoot is the unit-
@@ -69,7 +72,7 @@ AUspsaCharacter::AUspsaCharacter()
 
 	// Crouching.
 	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
-	GetCharacterMovement()->CrouchedHalfHeight = 50.f;
+	GetCharacterMovement()->SetCrouchedHalfHeight(50.f);
 	GetCharacterMovement()->MaxWalkSpeedCrouched = 260.f;
 }
 
@@ -147,14 +150,6 @@ void AUspsaCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (bWantsToFire && Weapon && !bDead)
-	{
-		if (Weapon->Fire()) // component enforces the fire-rate cooldown
-		{
-			RecoilAlpha = 1.f;
-		}
-	}
-
 	RecoilAlpha = FMath::FInterpTo(RecoilAlpha, 0.f, DeltaSeconds, 12.f);
 	UpdateWeaponPose(DeltaSeconds);
 
@@ -214,12 +209,11 @@ void AUspsaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindAxis("LookUp", this, &AUspsaCharacter::LookUp);
 
 	PlayerInputComponent->BindAction("Fire", IE_Pressed, this, &AUspsaCharacter::OnFirePressed);
-	PlayerInputComponent->BindAction("Fire", IE_Released, this, &AUspsaCharacter::OnFireReleased);
 	PlayerInputComponent->BindAction("Reload", IE_Pressed, this, &AUspsaCharacter::OnReload);
 	PlayerInputComponent->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
 	PlayerInputComponent->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
-	PlayerInputComponent->BindAction("Crouch", IE_Pressed, this, &AUspsaCharacter::OnStartCrouch);
-	PlayerInputComponent->BindAction("Crouch", IE_Released, this, &AUspsaCharacter::OnStopCrouch);
+	PlayerInputComponent->BindAction("Crouch", IE_Pressed, this, &AUspsaCharacter::OnCrouchPressed);
+	PlayerInputComponent->BindAction("Crouch", IE_Released, this, &AUspsaCharacter::OnCrouchReleased);
 }
 
 void AUspsaCharacter::MoveForward(float Value)
@@ -250,16 +244,20 @@ void AUspsaCharacter::LookUp(float Value)
 
 void AUspsaCharacter::OnFirePressed()
 {
-	bWantsToFire = true;
-	if (Weapon && !bDead && Weapon->Fire())
+	AUspsaGameMode* GM = Cast<AUspsaGameMode>(UGameplayStatics::GetGameMode(this));
+	AStageManager* Stage = GM ? GM->GetStageManager() : nullptr;
+	if (!Stage)
+	{
+		return;
+	}
+	if (Stage->GetState() == EStageState::Ready)
+	{
+		GM->StartStage(); // the first click makes ready
+	}
+	else if (Stage->GetState() == EStageState::Running && Weapon && !bDead && Weapon->Fire())
 	{
 		RecoilAlpha = 1.f;
 	}
-}
-
-void AUspsaCharacter::OnFireReleased()
-{
-	bWantsToFire = false;
 }
 
 void AUspsaCharacter::OnReload()
@@ -270,7 +268,7 @@ void AUspsaCharacter::OnReload()
 	}
 }
 
-void AUspsaCharacter::OnStartCrouch()
+void AUspsaCharacter::OnCrouchPressed()
 {
 	if (!bDead)
 	{
@@ -278,7 +276,7 @@ void AUspsaCharacter::OnStartCrouch()
 	}
 }
 
-void AUspsaCharacter::OnStopCrouch()
+void AUspsaCharacter::OnCrouchReleased()
 {
 	UnCrouch();
 }
@@ -311,7 +309,6 @@ void AUspsaCharacter::Die()
 		return;
 	}
 	bDead = true;
-	bWantsToFire = false;
 
 	GetCharacterMovement()->DisableMovement();
 

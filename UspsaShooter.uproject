@@ -1,8 +1,8 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "{0CEB90B0-4C5D-84B4-1E78-0B9CFFF3D89C}",
+	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "USPSA-inspired practical-shooting FPS. Stage 1 is a clean steel/paper course of fire; Stage 2 adds a hostile ranchero who shoots back.",
+	"Description": "Practical Range: a practical-shooting FPS. Stage 1 is paper and steel; stage 2 adds a gunman who shoots back.",
 	"Modules": [
 		{
 			"Name": "UspsaShooter",
@@ -12,19 +12,28 @@
 	],
 	"Plugins": [
 		{
-			"Name": "ModelingToolsEditorMode",
+			"Name": "PythonScriptPlugin",
 			"Enabled": true,
 			"TargetAllowList": [
 				"Editor"
 			]
 		},
 		{
-			"Name": "PythonScriptPlugin",
+			"Name": "EnhancedInput",
 			"Enabled": true
 		},
 		{
-			"Name": "EditorScriptingUtilities",
+			"Name": "Cascade",
 			"Enabled": true
+		},
+		{
+			"Name": "NNERuntimeORT",
+			"Enabled": false
+		},
+		{
+			"Name": "NNEDenoiser",
+			"Enabled": false
 		}
-	]
+	],
+	"DisableEnginePluginsByDefault": true
 }

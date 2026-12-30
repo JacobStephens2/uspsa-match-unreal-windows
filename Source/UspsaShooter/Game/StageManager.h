@@ -6,11 +6,11 @@
 #include "StageManager.generated.h"
 
 class AShootableTarget;
-class ARancheroEnemy;
+class AGunmanEnemy;
 
 /**
  * Builds and runs a single USPSA course of fire entirely in code: spawns the
- * floor, lighting, targets (and, on Stage 2, the ranchero), runs the buzzer /
+ * floor, lighting, targets (and, on Stage 2, the gunman), runs the buzzer /
  * shot timer, tallies score, and decides when the stage is clear or failed.
  */
 UCLASS()
@@ -26,14 +26,14 @@ public:
 	/** Build the course for the given stage number. Called by the game mode. */
 	void BuildStage(int32 InStageNumber);
 
-	/** The buzzer: begins the shot timer. No-op unless we are in Ready. */
+	/** Make ready: the buzzer goes, and the shot timer starts, after a random wait. */
 	UFUNCTION(BlueprintCallable, Category = "USPSA")
 	void StartStage();
 
 	/** Player weapon reports each scoring round here (ignored unless Running). */
 	void RegisterScore(EUspsaScoreZone Zone);
 
-	/** A threat (target or ranchero) has been neutralized. */
+	/** A threat (target or gunman) has been neutralized. */
 	void NotifyThreatDown();
 
 	/** The competitor has been killed (Stage 2). */
@@ -54,6 +54,7 @@ private:
 	int32 ThreatsRemaining = 0;
 
 	FStageScore Score;
+	FTimerHandle BuzzerTimer;
 
 	UPROPERTY() TArray<TObjectPtr<AShootableTarget>> Targets;
 	UPROPERTY() TArray<TObjectPtr<AActor>> Props;
@@ -64,12 +65,13 @@ private:
 	void SpawnStageTwo();
 
 	AShootableTarget* SpawnTarget(TSubclassOf<AShootableTarget> Class, const FVector& Loc, const FRotator& Rot, bool bNoShoot);
-	ARancheroEnemy* SpawnRanchero(const FVector& Loc);
+	AGunmanEnemy* SpawnGunman(const FVector& Loc);
 	AActor* SpawnProp(const TCHAR* MeshPath, const FVector& Loc, const FVector& Scale, bool bBlocking,
 		const FLinearColor& Color = FLinearColor(0.5f, 0.5f, 0.5f));
 
 	UFUNCTION()
 	void HandleTargetNeutralized(AShootableTarget* Target);
 
+	void SoundBuzzer();
 	void EndStage(EStageState EndState);
 };

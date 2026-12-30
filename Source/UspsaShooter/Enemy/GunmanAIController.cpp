@@ -1,5 +1,5 @@
-#include "Enemy/RancheroAIController.h"
-#include "Enemy/RancheroEnemy.h"
+#include "Enemy/GunmanAIController.h"
+#include "Enemy/GunmanEnemy.h"
 #include "Game/UspsaGameMode.h"
 #include "Game/StageManager.h"
 #include "UspsaTypes.h"
@@ -9,12 +9,13 @@
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 
-ARancheroAIController::ARancheroAIController()
+AGunmanAIController::AGunmanAIController()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bSetControlRotationFromPawnOrientation = false; // Tick aims him; this would undo it every frame
 }
 
-bool ARancheroAIController::HasLineOfSight(APawn* Self, APawn* Target) const
+bool AGunmanAIController::HasLineOfSight(APawn* Self, APawn* Target) const
 {
 	if (!Self || !Target)
 	{
@@ -27,7 +28,7 @@ bool ARancheroAIController::HasLineOfSight(APawn* Self, APawn* Target) const
 
 	const FVector TargetLoc = Target->GetActorLocation() + FVector(0.f, 0.f, 40.f);
 
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(RancheroLOS), false, Self);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(GunmanLOS), false, Self);
 	FHitResult Hit;
 	const bool bBlocked = GetWorld()->LineTraceSingleByChannel(
 		Hit, EyeLoc, TargetLoc, ECC_Visibility, Params);
@@ -36,11 +37,11 @@ bool ARancheroAIController::HasLineOfSight(APawn* Self, APawn* Target) const
 	return !bBlocked || Hit.GetActor() == Target;
 }
 
-void ARancheroAIController::Tick(float DeltaSeconds)
+void AGunmanAIController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	ARancheroEnemy* Enemy = Cast<ARancheroEnemy>(GetPawn());
+	AGunmanEnemy* Enemy = Cast<AGunmanEnemy>(GetPawn());
 	if (!Enemy || Enemy->IsDead())
 	{
 		return;
@@ -71,8 +72,8 @@ void ARancheroAIController::Tick(float DeltaSeconds)
 	FRotator EyeRot;
 	Enemy->GetActorEyesViewPoint(EyeLoc, EyeRot);
 	const FRotator DesiredAim = (PlayerLoc + FVector(0.f, 0.f, 40.f) - EyeLoc).Rotation();
-	const FRotator NewAim = FMath::RInterpTo(GetControlRotation(), DesiredAim, DeltaSeconds, AimInterpSpeed);
-	SetControlRotation(NewAim);
+	Aim = FMath::RInterpTo(Aim, DesiredAim, DeltaSeconds, AimInterpSpeed);
+	SetControlRotation(Aim);
 
 	// Hold position and fire until the buzzer.
 	if (!bStageRunning)
@@ -100,8 +101,14 @@ void ARancheroAIController::Tick(float DeltaSeconds)
 	Enemy->AddMovementInput(Right, StrafeDir * StrafeSpeed);
 
 	// --- Fire: only with a clear shot and a roughly-on-target aim. ---
-	const float AimError = FMath::Abs(FRotator::NormalizeAxis(DesiredAim.Yaw - NewAim.Yaw));
-	if (AimError <= AimToleranceDeg && HasLineOfSight(Enemy, Player))
+	const float AimError = FMath::Abs(FRotator::NormalizeAxis(DesiredAim.Yaw - Aim.Yaw));
+	if (!HasLineOfSight(Enemy, Player))
+	{
+		SightTime = FMath::Min(SightTime, ReactionTime * 0.5f); // cover buys the player a moment
+		return;
+	}
+	SightTime += DeltaSeconds;
+	if (SightTime >= ReactionTime && AimError <= AimToleranceDeg)
 	{
 		Enemy->FireWeapon(); // weapon component gates the actual fire rate
 	}

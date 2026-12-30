@@ -22,6 +22,6 @@ public class UspsaShooter : ModuleRules
 			"NavigationSystem"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.Add("SlateCore"); // fonts for the HUD
 	}
 }
