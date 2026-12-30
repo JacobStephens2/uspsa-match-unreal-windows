@@ -4,7 +4,7 @@
 #include "Audio/UspsaAudioManager.h"
 #include "Targets/PaperTarget.h"
 #include "Targets/SteelPopper.h"
-#include "Enemy/RancheroEnemy.h"
+#include "Enemy/GunmanEnemy.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/StaticMesh.h"
@@ -13,10 +13,12 @@
 #include "Engine/DirectionalLight.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/SkyLight.h"
+#include "Engine/StaticMeshActor.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace
@@ -52,12 +54,12 @@ void AStageManager::BuildStage(int32 InStageNumber)
 
 	if (StageNumber <= 1)
 	{
-		StageTitle = TEXT("STAGE 1 - \"Field Course\"  (cold range, no return fire)");
+		StageTitle = TEXT("Stage 1: field course");
 		SpawnStageOne();
 	}
 	else
 	{
-		StageTitle = TEXT("STAGE 2 - \"El Ranchero\"  (THREAT IS ARMED - he shoots back!)");
+		StageTitle = TEXT("Stage 2: this one shoots back");
 		SpawnStageTwo();
 	}
 }
@@ -78,19 +80,29 @@ void AStageManager::SpawnEnvironment()
 	// floor win cleanly while ours still fills any area beyond it.
 	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"),
 		FVector(700.f, 0.f, -27.f), FVector(45.f, 45.f, 0.5f), /*bBlocking*/ true,
-		FLinearColor(0.55f, 0.55f, 0.58f)); // light concrete floor
+		FLinearColor(0.32f, 0.21f, 0.115f)); // packed dirt
+
+	// Earth berms on all four sides, so the bay has an end the player can see.
+	const FLinearColor Earth(0.13f, 0.07f, 0.032f);
+	const TCHAR* Cube = TEXT("/Engine/BasicShapes/Cube.Cube");
+	SpawnProp(Cube, FVector(1900.f, 0.f, 130.f), FVector(1.f, 24.f, 3.2f), true, Earth);
+	SpawnProp(Cube, FVector(-500.f, 0.f, 130.f), FVector(1.f, 24.f, 3.2f), true, Earth);
+	SpawnProp(Cube, FVector(700.f, -1150.f, 130.f), FVector(25.f, 1.f, 3.2f), true, Earth);
+	SpawnProp(Cube, FVector(700.f, 1150.f, 130.f), FVector(25.f, 1.f, 3.2f), true, Earth);
 
 	// Sun, which also drives the sky atmosphere. Only if the level lacks one —
 	// two directional lights "compete to be the single light" and flicker.
 	if (!WorldAlreadyHas<ADirectionalLight>(World))
 	{
 		if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(
-				ADirectionalLight::StaticClass(), FTransform(FRotator(-46.f, -50.f, 0.f))))
+				ADirectionalLight::StaticClass(), FTransform::Identity))
 		{
 			if (UDirectionalLightComponent* LC = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 			{
 				LC->SetMobility(EComponentMobility::Movable);
-				LC->SetIntensity(6.0f);
+				// Turned here and not when spawned, because the light comes with a tilt of its own.
+				LC->SetWorldRotation(FRotator(-42.f, -35.f, 0.f));
+				LC->SetIntensity(3.4f);
 				LC->SetAtmosphereSunLight(true);
 			}
 			Props.Add(Sun);
@@ -105,6 +117,24 @@ void AStageManager::SpawnEnvironment()
 		{
 			Props.Add(Atmo);
 		}
+
+		// The renderer used in browsers and on phones only draws that sky on a dome.
+		UStaticMesh* DomeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/EngineSky/SM_SkySphere.SM_SkySphere"));
+		UMaterialInterface* DomeSky = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/M_SimpleSkyDome.M_SimpleSkyDome"));
+		if (DomeMesh && DomeSky)
+		{
+			if (AStaticMeshActor* Dome = World->SpawnActor<AStaticMeshActor>())
+			{
+				UStaticMeshComponent* MeshComp = Dome->GetStaticMeshComponent();
+				MeshComp->SetMobility(EComponentMobility::Movable);
+				MeshComp->SetStaticMesh(DomeMesh);
+				MeshComp->SetMaterial(0, DomeSky);
+				MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				MeshComp->SetCastShadow(false);
+				MeshComp->SetWorldScale3D(FVector(200000.f / DomeMesh->GetBounds().SphereRadius));
+				Props.Add(Dome);
+			}
+		}
 	}
 
 	// Sky light with real-time capture → ambient from the sky, so shadows on the
@@ -118,7 +148,10 @@ void AStageManager::SpawnEnvironment()
 				SLC->SetMobility(EComponentMobility::Movable);
 				SLC->SourceType = SLS_CapturedScene;
 				SLC->SetRealTimeCaptureEnabled(true);
-				SLC->SetIntensity(3.0f); // stronger ambient so shadowed faces aren't dark
+				SLC->SetIntensity(1.9f);
+				// Light bounced off the dirt, which warms the shaded side of everything.
+				SLC->bLowerHemisphereIsBlack = true;
+				SLC->SetLowerHemisphereColor(FLinearColor(0.55f, 0.42f, 0.28f));
 			}
 			Props.Add(Sky);
 		}
@@ -165,21 +198,21 @@ void AStageManager::SpawnStageTwo()
 	const FRotator Face(0.f, 180.f, 0.f);
 
 	// Cover blocks placed OFF the enemy's line to the start position, so the
-	// ranchero can engage as soon as the buzzer sounds while the player still
+	// gunman can engage as soon as the buzzer sounds while the player still
 	// has cover to move to. (A block straight down the centerline used to mask
 	// the player from the enemy, so he never got a shot.)
-	const FLinearColor CoverGray(0.45f, 0.45f, 0.48f);
-	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(450.f, -380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, CoverGray);
-	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(700.f,  380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, CoverGray);
-	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(1000.f, -300.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, CoverGray);
+	const FLinearColor Plywood(0.32f, 0.18f, 0.074f);
+	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(450.f, -380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, Plywood);
+	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(700.f,  380.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, Plywood);
+	SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(1000.f, -300.f, 70.f), FVector(0.6f, 3.f, 1.4f), true, Plywood);
 
 	// A couple of paper targets and one popper still count as part of the stage.
 	SpawnTarget(APaperTarget::StaticClass(), FVector(700.f, -320.f, 130.f), Face, false);
 	SpawnTarget(APaperTarget::StaticClass(), FVector(720.f,  330.f, 130.f), Face, false);
 	SpawnTarget(ASteelPopper::StaticClass(), FVector(880.f, -200.f, 55.f), FRotator::ZeroRotator, false);
 
-	// The main event: an armed ranchero who fights back.
-	SpawnRanchero(FVector(1150.f, 40.f, 92.f));
+	// The main event: an armed gunman who fights back.
+	SpawnGunman(FVector(1150.f, 40.f, 92.f));
 }
 
 // ---------------------------------------------------------------- spawn helpers
@@ -204,6 +237,13 @@ AShootableTarget* AStageManager::SpawnTarget(TSubclassOf<AShootableTarget> Class
 	Target->SetNoShoot(bNoShoot);
 	Targets.Add(Target);
 
+	// A wooden post to hold up each paper target.
+	if (Target->IsA<APaperTarget>())
+	{
+		SpawnProp(TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(Loc.X + 5.f, Loc.Y, Loc.Z / 2.f),
+			FVector(0.05f, 0.05f, Loc.Z / 100.f), false, FLinearColor(0.07f, 0.04f, 0.02f));
+	}
+
 	// Only live threats count toward clearing the stage.
 	if (!bNoShoot)
 	{
@@ -213,7 +253,7 @@ AShootableTarget* AStageManager::SpawnTarget(TSubclassOf<AShootableTarget> Class
 	return Target;
 }
 
-ARancheroEnemy* AStageManager::SpawnRanchero(const FVector& Loc)
+AGunmanEnemy* AStageManager::SpawnGunman(const FVector& Loc)
 {
 	UWorld* World = GetWorld();
 	if (!World)
@@ -224,11 +264,11 @@ ARancheroEnemy* AStageManager::SpawnRanchero(const FVector& Loc)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-	ARancheroEnemy* Enemy = World->SpawnActor<ARancheroEnemy>(
-		ARancheroEnemy::StaticClass(), Loc, FRotator(0.f, 180.f, 0.f), Params);
+	AGunmanEnemy* Enemy = World->SpawnActor<AGunmanEnemy>(
+		AGunmanEnemy::StaticClass(), Loc, FRotator(0.f, 180.f, 0.f), Params);
 	if (Enemy)
 	{
-		++ThreatsRemaining; // the ranchero reports its own death via NotifyThreatDown()
+		++ThreatsRemaining; // the gunman reports its own death via NotifyThreatDown()
 		Props.Add(Enemy);
 	}
 	return Enemy;
@@ -299,6 +339,15 @@ static UUspsaAudioManager* GetAudioFrom(UObject* WorldContext)
 void AStageManager::StartStage()
 {
 	if (State == EStageState::Ready)
+	{
+		State = EStageState::Standby;
+		GetWorldTimerManager().SetTimer(BuzzerTimer, this, &AStageManager::SoundBuzzer, FMath::FRandRange(1.2f, 2.8f), false);
+	}
+}
+
+void AStageManager::SoundBuzzer()
+{
+	if (State == EStageState::Standby)
 	{
 		State = EStageState::Running;
 		Score.TimeSeconds = 0.f;

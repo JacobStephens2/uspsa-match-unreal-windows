@@ -20,11 +20,15 @@ void APaperTarget::SetNoShoot(bool bInNoShoot)
 {
 	Super::SetNoShoot(bInNoShoot);
 
-	// White = no-shoot / non-threat (USPSA convention), so it's obvious you must
-	// NOT shoot it. Uses the M_TargetColor "Color" param set up in BeginPlay.
-	if (bInNoShoot && DynMat)
+	// White with a red frame = no-shoot (USPSA convention), so it's obvious you must
+	// NOT shoot it.
+	if (bInNoShoot && DynMat && Zones.Num() == 2 && ZoneMats[0])
 	{
-		DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.95f, 0.95f, 0.95f));
+		DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.42f, 0.02f, 0.02f)); // red frame
+		ZoneMats[0]->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.70f, 0.70f, 0.68f));
+		Zones[0]->SetRelativeLocation(FVector(50.f, 0.f, 0.f));
+		Zones[0]->SetRelativeScale3D(FVector(0.2f, 0.86f, 0.92f));
+		Zones[1]->SetVisibility(false);
 	}
 }
 
@@ -41,9 +45,41 @@ void APaperTarget::BeginPlay()
 	{
 		DynMat = Mesh->CreateDynamicMaterialInstance(0, Base);
 	}
+	// The printed zones match the ones ClassifyImpact scores.
+	ZoneMats.Add(AddZone(Base, 60.f, 10.f, 0.66f, 0.80f));   // C
+	ZoneMats.Add(AddZone(Base, 70.f, 8.75f, 0.33f, 0.675f)); // A
+	PaintCard(false);
+}
+
+UMaterialInstanceDynamic* APaperTarget::AddZone(UMaterialInterface* Base, float Forward, float CenterZ, float Width, float Height)
+{
+	UStaticMeshComponent* Zone = NewObject<UStaticMeshComponent>(this);
+	Zone->SetupAttachment(Mesh);
+	Zone->SetStaticMesh(Mesh->GetStaticMesh());
+	Zone->SetRelativeLocation(FVector(Forward - 10.f, 0.f, CenterZ));
+	Zone->SetRelativeScale3D(FVector(0.2f, Width, Height));
+	Zone->SetCollisionEnabled(ECollisionEnabled::NoCollision); // the card takes the shots
+	Zone->SetCastShadow(false);
+	Zone->RegisterComponent();
+	Zones.Add(Zone);
+	return Zone->CreateDynamicMaterialInstance(0, Base);
+}
+
+void APaperTarget::PaintCard(bool bDone)
+{
+	const FLinearColor Card[] = { FLinearColor(0.60f, 0.41f, 0.18f), FLinearColor(0.45f, 0.26f, 0.10f), FLinearColor(0.26f, 0.13f, 0.05f) };
+	const FLinearColor Done[] = { FLinearColor(0.06f, 0.34f, 0.10f), FLinearColor(0.04f, 0.26f, 0.07f), FLinearColor(0.02f, 0.19f, 0.05f) };
+	const FLinearColor* Colors = bDone ? Done : Card;
 	if (DynMat)
 	{
-		DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.78f, 0.62f, 0.38f));
+		DynMat->SetVectorParameterValue(TEXT("Color"), Colors[0]);
+	}
+	for (int32 i = 0; i < ZoneMats.Num(); ++i)
+	{
+		if (ZoneMats[i])
+		{
+			ZoneMats[i]->SetVectorParameterValue(TEXT("Color"), Colors[i + 1]);
+		}
 	}
 }
 
@@ -52,25 +88,19 @@ void APaperTarget::ApplyHitVisual()
 	if (bNoShoot)
 	{
 		// Hitting a non-threat: flash it red as a penalty marker.
-		if (DynMat)
+		if (ZoneMats.Num() > 0 && ZoneMats[0])
 		{
-			DynMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.9f, 0.05f, 0.05f));
+			ZoneMats[0]->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.7f, 0.05f, 0.05f));
 		}
 		return;
 	}
 
-	// Amber after the first hit, green once neutralized (two hits).
-	if (DynMat)
+	// Green and tipped back once it has its two hits.
+	if (ScoringHits >= RequiredHits)
 	{
-		const bool bDown = (ScoringHits >= RequiredHits);
-		DynMat->SetVectorParameterValue(TEXT("Color"),
-			bDown ? FLinearColor(0.1f, 0.85f, 0.2f) : FLinearColor(1.f, 0.72f, 0.08f));
+		PaintCard(true);
+		SetActorRotation(InitialRot + FRotator(35.f, 0.f, 0.f));
 	}
-
-	// Lean the target progressively — half-lean after one hit, laid back when
-	// neutralized — so it reads clearly even if the material has no color param.
-	const float Frac = FMath::Clamp((float)ScoringHits / FMath::Max(1, RequiredHits), 0.f, 1.f);
-	SetActorRotation(InitialRot + FRotator(Frac * 80.f, 0.f, 0.f));
 }
 
 EUspsaScoreZone APaperTarget::ClassifyImpact(const FVector& WorldImpact) const

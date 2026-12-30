@@ -7,7 +7,9 @@
 #include "GameFramework/Controller.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/World.h"
-#include "DrawDebugHelpers.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
 
 UWeaponComponent::UWeaponComponent()
@@ -76,11 +78,19 @@ bool UWeaponComponent::Fire()
 
 	if (bDrawTracer)
 	{
-		const FVector TraceEnd = bHit ? Hit.ImpactPoint : End;
-		DrawDebugLine(World, Start, TraceEnd, FColor::Yellow, false, 0.15f, 0, 1.5f);
-		if (bHit)
+		const FVector Muzzle = OwnerPawn->GetActorTransform().TransformPositionNoScale(MuzzleOffset);
+		const FVector Streak = (bHit ? Hit.ImpactPoint : End) - Muzzle;
+		SpawnShape(TEXT("/Engine/BasicShapes/Cube.Cube"),
+			FTransform(Streak.Rotation(), Muzzle + Streak * 0.5f, FVector(Streak.Size() / 100.f, 0.02f, 0.02f)),
+			FLinearColor(1.f, 0.7f, 0.15f), 0.07f);
+	}
+	if (bHit && bScoringWeapon && !Cast<APawn>(Hit.GetActor()))
+	{
+		// A bullet hole that stays with whatever it hit.
+		if (AActor* Hole = SpawnShape(TEXT("/Engine/BasicShapes/Sphere.Sphere"),
+				FTransform(FRotator::ZeroRotator, Hit.ImpactPoint, FVector(0.035f)), FLinearColor(0.004f, 0.004f, 0.004f), 20.f))
 		{
-			DrawDebugPoint(World, Hit.ImpactPoint, 8.f, FColor::Red, false, 0.4f);
+			Hole->AttachToComponent(Hit.GetComponent(), FAttachmentTransformRules::KeepWorldTransform);
 		}
 	}
 
@@ -91,7 +101,7 @@ bool UWeaponComponent::Fire()
 		if (AShootableTarget* Target = Cast<AShootableTarget>(HitActor))
 		{
 			// Only the competitor's scoring weapon can score/neutralize targets;
-			// the ranchero's rounds just stop in the cardboard.
+			// the gunman's rounds just stop in the cardboard.
 			if (bScoringWeapon)
 			{
 				const EUspsaScoreZone Zone = Target->ResolveShot(Hit);
@@ -105,7 +115,7 @@ bool UWeaponComponent::Fire()
 		}
 		else if (Cast<APawn>(HitActor))
 		{
-			// A live combatant (the ranchero, or the player taking return fire).
+			// A live combatant (the gunman, or the player taking return fire).
 			// Damage is scored via the victim's death, not here.
 			AController* InstigatorController = OwnerPawn->GetController();
 			UGameplayStatics::ApplyPointDamage(
@@ -125,6 +135,30 @@ bool UWeaponComponent::Fire()
 	}
 
 	return true;
+}
+
+AActor* UWeaponComponent::SpawnShape(const TCHAR* MeshPath, const FTransform& Where, const FLinearColor& Color, float Seconds)
+{
+	AActor* Shape = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), Where);
+	if (!Shape)
+	{
+		return nullptr;
+	}
+	UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(Shape);
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, MeshPath));
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCastShadow(false);
+	Shape->SetRootComponent(Mesh);
+	Mesh->RegisterComponent();
+	Shape->SetActorTransform(Where);
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_TargetColor.M_TargetColor"));
+	if (UMaterialInstanceDynamic* Paint = Mesh->CreateDynamicMaterialInstance(0, Base))
+	{
+		Paint->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	Shape->SetLifeSpan(Seconds);
+	return Shape;
 }
 
 void UWeaponComponent::StartReload()

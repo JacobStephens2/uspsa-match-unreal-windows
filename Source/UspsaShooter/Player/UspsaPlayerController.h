@@ -24,4 +24,5 @@ private:
 	void OnStartStage();
 	void OnNextStage();
 	void OnRestartStage();
+	void OnShootAgain();
 };

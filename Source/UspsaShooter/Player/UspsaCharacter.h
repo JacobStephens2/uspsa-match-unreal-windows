@@ -10,7 +10,7 @@ class UStaticMeshComponent;
 
 /**
  * First-person competitor pawn. Carries a hitscan pistol, takes damage (which
- * only matters once Stage 2's ranchero is shooting back), and aims exactly
+ * only matters once Stage 2's gunman is shooting back), and aims exactly
  * where the camera looks.
  */
 UCLASS()
@@ -67,17 +67,15 @@ protected:
 private:
 	float Health = 100.f;
 	bool bDead = false;
-	bool bWantsToFire = false;
 
 	void MoveForward(float Value);
 	void MoveRight(float Value);
 	void Turn(float Value);
 	void LookUp(float Value);
 	void OnFirePressed();
-	void OnFireReleased();
 	void OnReload();
-	void OnStartCrouch();
-	void OnStopCrouch();
+	void OnCrouchPressed();
+	void OnCrouchReleased();
 
 	void Die();
 

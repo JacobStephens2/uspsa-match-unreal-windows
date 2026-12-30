@@ -7,7 +7,7 @@
 
 /**
  * A simple hitscan pistol expressed as a component so it can be bolted onto
- * both the player pawn and the ranchero. It traces from the owning pawn's eyes
+ * both the player pawn and the gunman. It traces from the owning pawn's eyes
  * along its control rotation, applies point damage to pawns, and reports
  * USPSA score to the stage manager when it strikes a scoring target.
  */
@@ -54,7 +54,7 @@ public:
 	float SpreadDegrees = 0.f;
 
 	// --- Defaults model an 8-shot revolver (USPSA Revolver division). The enemy
-	//     overrides these in ARancheroEnemy for his own semi-auto pistol. ---
+	//     overrides these in AGunmanEnemy for his own semi-auto pistol. ---
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Handling")
 	float TimeBetweenShots = 0.18f; // brisk double-action
@@ -65,9 +65,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Handling")
 	float ReloadTime = 2.2f;        // speedloader / moon-clip reload
 
-	/** Draw debug tracer + impact marker (no VFX assets ship with this code build). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Debug")
-	bool bDrawTracer = true;
+	/** Draw a streak along the shot, so the player can see where it came from. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Effects")
+	bool bDrawTracer = false;
+
+	/** Where the streak starts, from the middle of the owner. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon|Effects")
+	FVector MuzzleOffset = FVector::ZeroVector;
 
 protected:
 	virtual void BeginPlay() override;
@@ -80,5 +84,6 @@ private:
 	FTimerHandle ReloadTimer;
 
 	void FinishReload();
+	AActor* SpawnShape(const TCHAR* MeshPath, const FTransform& Where, const FLinearColor& Color, float Seconds);
 	void ReportScoreToStage(EUspsaScoreZone Zone);
 };

@@ -1,6 +1,7 @@
 #include "Targets/SteelPopper.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 ASteelPopper::ASteelPopper()
 {
@@ -13,6 +14,16 @@ ASteelPopper::ASteelPopper()
 	}
 	// A round plate on a stick: narrow and about 1.1m tall.
 	Mesh->SetWorldScale3D(FVector(0.35f, 0.35f, 1.1f));
+}
+
+void ASteelPopper::BeginPlay()
+{
+	Super::BeginPlay();
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_TargetColor.M_TargetColor"));
+	if (UMaterialInstanceDynamic* Paint = Mesh->CreateDynamicMaterialInstance(0, Base))
+	{
+		Paint->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.13f, 0.17f, 0.22f)); // blued steel
+	}
 }
 
 EUspsaScoreZone ASteelPopper::ResolveShot(const FHitResult& Hit)

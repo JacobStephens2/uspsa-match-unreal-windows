@@ -35,6 +35,14 @@ protected:
 	/** Update color + lean so the player can see how many hits have landed. */
 	void ApplyHitVisual();
 
+	/** Add a printed zone to the face: width and height are shares of the whole card. */
+	UMaterialInstanceDynamic* AddZone(UMaterialInterface* Base, float Forward, float CenterZ, float Width, float Height);
+
+	/** Paint the card and its zones as cardboard, or green once it has its hits. */
+	void PaintCard(bool bDone);
+
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DynMat;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> ZoneMats;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Zones;
 	FRotator InitialRot = FRotator::ZeroRotator;
 };
