@@ -51,6 +51,7 @@ BAR = """<nav id="site"><a href="../">All versions</a><button id="sound" type="b
     document.getElementById('canvas').focus();
   };
   label();
+  addEventListener('contextmenu', event => event.preventDefault()); // the right button aims
   // A phone gets the message above instead of the game, so it shouldn't download the game either.
   if (matchMedia('(hover:none) and (pointer:coarse)').matches) window.stop();
 })();
@@ -70,6 +71,9 @@ replace("</style>", STYLE + "</style>")
 replace('<body><canvas id="canvas"', "<body>" + BAR + '<canvas id="canvas"')
 # The page has its own message for phones, so it shouldn't ask the player to turn theirs.
 replace("<!--UE_HEAD_INJECT-->\n", '<meta name="ue-orientation" content="any">\n' + SOUND + "<!--UE_HEAD_INJECT-->\n")
+
+# The other versions use the mouse speed set on the computer, so this one should too.
+replace("requestPointerLock({ unadjustedMovement: true })", "requestPointerLock()")
 
 target = project / "Build/Wasm/Template/index.html"
 target.parent.mkdir(parents=True, exist_ok=True)

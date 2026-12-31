@@ -11,6 +11,17 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Kismet/GameplayStatics.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+namespace
+{
+	// Where the revolver sits while aiming: the tops of its sights level with the eye.
+	const FVector AimedLoc(22.f, 0.f, -3.034f);
+	constexpr float AimTime = 0.14f; // seconds to bring the sights up
+	constexpr float TapTime = 0.25f; // a shorter right click switches aiming on or off
+}
 
 AUspsaCharacter::AUspsaCharacter()
 {
@@ -53,7 +64,11 @@ AUspsaCharacter::AUspsaCharacter()
 	// Beefier, more forward cylinder so the revolver "bulge" reads clearly.
 	GunChamber = AddGunPart(TEXT("GunChamber"), Cyl,  FVector(1.9f, 0.f, 0.4f),   FRotator(90.f, 0.f, 0.f), FVector(0.046f, 0.046f, 0.042f));
 	GunGrip    = AddGunPart(TEXT("GunGrip"),    Cube, FVector(-3.2f, 0.f, -4.6f), FRotator(24.f, 0.f, 0.f), FVector(0.034f, 0.024f, 0.075f));
-	GunHammer  = AddGunPart(TEXT("GunHammer"),  Cube, FVector(-4.3f, 0.f, 2.2f),  FRotator(0.f, 0.f, 0.f),  FVector(0.022f, 0.016f, 0.022f));
+	GunHammer  = AddGunPart(TEXT("GunHammer"),  Cube, FVector(-4.3f, 0.f, 1.8f),  FRotator(0.f, 0.f, 0.f),  FVector(0.022f, 0.016f, 0.022f));
+
+	// The notch at the back that the front sight lines up in.
+	AddGunPart(TEXT("GunRearSightL"),  Cube, FVector(-2.5f, -0.95f, 3.1f), FRotator(0.f, 0.f, 0.f), FVector(0.008f, 0.007f, 0.012f));
+	AddGunPart(TEXT("GunRearSightR"),  Cube, FVector(-2.5f, 0.95f, 3.1f),  FRotator(0.f, 0.f, 0.f), FVector(0.008f, 0.007f, 0.012f));
 
 	// Detail: front sight, ejector rod under the barrel, trigger + trigger guard.
 	AddGunPart(TEXT("GunFrontSight"),  Cube, FVector(11.0f, 0.f, 2.7f),  FRotator(0.f, 0.f, 0.f),  FVector(0.008f, 0.006f, 0.020f));
@@ -96,6 +111,13 @@ void AUspsaCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	Health = MaxHealth;
+	HipFieldOfView = Camera->FieldOfView;
+	HipWalkSpeed = GetCharacterMovement()->MaxWalkSpeed;
+
+#ifdef __EMSCRIPTEN__
+	// Unreal counts mouse movement in the canvas's own pixels, so a Retina screen would turn twice as fast.
+	MouseScale = FMath::Max(1.f, (float)MAIN_THREAD_EM_ASM_DOUBLE({ return Number(Module["canvasScale"]) || 1; }));
+#endif
 
 	// Remember the gun's rest pose so the reload/recoil animation can return to it.
 	if (WeaponRoot)
@@ -124,7 +146,8 @@ void AUspsaCharacter::BeginPlay()
 			continue;
 		}
 		FLinearColor Col(0.05f, 0.05f, 0.06f); // gunmetal
-		if (SM == GunGrip)         Col = FLinearColor(0.22f, 0.11f, 0.04f); // walnut grip
+		if (SM == GunGrip)         Col = FLinearColor(0.075f, 0.034f, 0.013f); // walnut grip
+		else if (SM->GetFName() == TEXT("GunFrontSight")) Col = FLinearColor(1.f, 0.2f, 0.02f); // easy to see
 		else if (SM == GunChamber) Col = FLinearColor(0.17f, 0.17f, 0.21f); // bright steel
 		if (UMaterialInstanceDynamic* M = SM->CreateDynamicMaterialInstance(0, Base))
 		{
@@ -151,6 +174,7 @@ void AUspsaCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	RecoilAlpha = FMath::FInterpTo(RecoilAlpha, 0.f, DeltaSeconds, 12.f);
+	UpdateSights(DeltaSeconds);
 	UpdateWeaponPose(DeltaSeconds);
 
 	// Damage feedback decay + camera shake (positional jitter, which survives
@@ -176,6 +200,22 @@ void AUspsaCharacter::TriggerHitFeedback()
 	ShakeAlpha = 1.f;
 }
 
+void AUspsaCharacter::UpdateSights(float DeltaSeconds)
+{
+	const bool bUp = bAiming && !bDead && !(Weapon && Weapon->IsReloading());
+	SightsAlpha = FMath::FInterpConstantTo(SightsAlpha, bUp ? 1.f : 0.f, DeltaSeconds, 1.f / AimTime);
+
+	const float Sights = GetSights();
+	const float HalfView = FMath::Tan(FMath::DegreesToRadians(HipFieldOfView * 0.5f)) / FMath::Lerp(1.f, AimZoom, Sights);
+	// The engine slows the mouse to match the narrower view (bEnableFOVScaling).
+	Camera->SetFieldOfView(2.f * FMath::RadiansToDegrees(FMath::Atan(HalfView)));
+	GetCharacterMovement()->MaxWalkSpeed = HipWalkSpeed * FMath::Lerp(1.f, AimPace, Sights);
+	if (Weapon)
+	{
+		Weapon->SpreadDegrees = HipSpread * (1.f - Sights);
+	}
+}
+
 void AUspsaCharacter::UpdateWeaponPose(float /*DeltaSeconds*/)
 {
 	if (!WeaponRoot || !Weapon)
@@ -191,12 +231,13 @@ void AUspsaCharacter::UpdateWeaponPose(float /*DeltaSeconds*/)
 	const FVector ReloadLoc(-4.f * Swing, 2.f * Swing, -9.f * Swing);
 	const FRotator ReloadRot(-22.f * Swing, 0.f, 60.f * Swing); // Pitch dips, Roll swings cylinder
 
-	// Recoil: a quick kick back and up that decays.
+	// Recoil: a quick kick back and up that decays, less of it with a steady aim.
+	const float Sights = GetSights();
 	const FVector RecoilLoc(-3.5f * RecoilAlpha, 0.f, 0.f);
-	const FRotator RecoilRot(-7.f * RecoilAlpha, 0.f, 0.f);
+	const FRotator RecoilRot(FMath::Lerp(7.f, 3.f, Sights) * RecoilAlpha, 0.f, 0.f);
 
-	WeaponRoot->SetRelativeLocation(BaseWeaponLoc + ReloadLoc + RecoilLoc);
-	WeaponRoot->SetRelativeRotation(BaseWeaponRot + ReloadRot + RecoilRot);
+	WeaponRoot->SetRelativeLocation(FMath::Lerp(BaseWeaponLoc, AimedLoc, Sights) + ReloadLoc + RecoilLoc);
+	WeaponRoot->SetRelativeRotation(BaseWeaponRot * (1.f - Sights) + ReloadRot + RecoilRot);
 }
 
 void AUspsaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -209,6 +250,8 @@ void AUspsaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindAxis("LookUp", this, &AUspsaCharacter::LookUp);
 
 	PlayerInputComponent->BindAction("Fire", IE_Pressed, this, &AUspsaCharacter::OnFirePressed);
+	PlayerInputComponent->BindAction("Aim", IE_Pressed, this, &AUspsaCharacter::OnAimPressed);
+	PlayerInputComponent->BindAction("Aim", IE_Released, this, &AUspsaCharacter::OnAimReleased);
 	PlayerInputComponent->BindAction("Reload", IE_Pressed, this, &AUspsaCharacter::OnReload);
 	PlayerInputComponent->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
 	PlayerInputComponent->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
@@ -234,12 +277,12 @@ void AUspsaCharacter::MoveRight(float Value)
 
 void AUspsaCharacter::Turn(float Value)
 {
-	AddControllerYawInput(Value);
+	AddControllerYawInput(Value / MouseScale);
 }
 
 void AUspsaCharacter::LookUp(float Value)
 {
-	AddControllerPitchInput(Value);
+	AddControllerPitchInput(Value / MouseScale);
 }
 
 void AUspsaCharacter::OnFirePressed()
@@ -257,6 +300,32 @@ void AUspsaCharacter::OnFirePressed()
 	else if (Stage->GetState() == EStageState::Running && Weapon && !bDead && Weapon->Fire())
 	{
 		RecoilAlpha = 1.f;
+	}
+	else if (Stage->IsReadyToMoveOn())
+	{
+		if (Stage->GetState() == EStageState::Clear)
+		{
+			GM->AdvanceStage();
+		}
+		else
+		{
+			GM->RestartCurrentStage();
+		}
+	}
+}
+
+void AUspsaCharacter::OnAimPressed()
+{
+	bWasAiming = bAiming;
+	bAiming = true;
+	AimPressedAt = GetWorld()->GetRealTimeSeconds();
+}
+
+void AUspsaCharacter::OnAimReleased()
+{
+	if (bWasAiming || GetWorld()->GetRealTimeSeconds() - AimPressedAt > TapTime)
+	{
+		bAiming = false;
 	}
 }
 

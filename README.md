@@ -76,12 +76,14 @@ The web server has to send the headers listed in `Archive/Wasm/_headers`.
 | Input | Action |
 |-------|--------|
 | **W A S D** | Move |
-| **Mouse** | Aim / look |
-| **Left Mouse** | Start, then fire (one shot a click) |
+| **Mouse** | Look |
+| **Left Mouse** | Start, then fire (one shot a click); after a stage, go to the next one |
+| **Right Mouse** | Aim down the sights: hold it, or click it to switch aiming on and off |
 | **R** | Reload; after a stage, shoot it again |
 | **Space** | Jump |
 | **C** | Crouch |
 | **Enter** | Start; after a stage, go to the next one |
+| **N** | Go to the other stage |
 
 Click to start and wait for the buzzer, which goes after a random delay. Clear every target to
 get your hit factor.
