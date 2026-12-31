@@ -42,7 +42,11 @@ void AUspsaHUD::DrawHUD()
 	}
 
 	Unit = FMath::Max(0.5f, FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f));
-	DrawCrosshair();
+	AUspsaCharacter* Shooter = Cast<AUspsaCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Shooter || Shooter->GetSights() < 0.5f) // the revolver's own sights take over from it
+	{
+		DrawCrosshair();
+	}
 
 	const FLinearColor White(1.f, 1.f, 1.f, 1.f);
 	const FLinearColor Amber(1.f, 0.78f, 0.1f, 1.f);
@@ -53,9 +57,9 @@ void AUspsaHUD::DrawHUD()
 	float H = Canvas->SizeY;
 
 	// --- Damage vignette: red screen-edge flash when recently hit. ---
-	if (AUspsaCharacter* HitChar = Cast<AUspsaCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	if (Shooter)
 	{
-		const float A = HitChar->GetHitFlashAlpha();
+		const float A = Shooter->GetHitFlashAlpha();
 		if (A > 0.01f)
 		{
 			// Frames inside one another, so the red fades out toward the middle.
@@ -99,6 +103,10 @@ void AUspsaHUD::DrawHUD()
 	{
 	case EStageState::Ready:
 		Prompt = TEXT("Click to start");
+		if (Stage->GetStageNumber() <= 1)
+		{
+			NextStep = TEXT("N: go straight to stage 2, where a gunman shoots back");
+		}
 		PromptColor = Amber;
 		break;
 	case EStageState::Standby:
@@ -110,12 +118,14 @@ void AUspsaHUD::DrawHUD()
 		break;
 	case EStageState::Clear:
 		Prompt = FString::Printf(TEXT("Stage clear. Hit factor %.2f"), Stage->GetScore().HitFactor());
-		NextStep = TEXT("Enter: next stage     R: shoot it again");
+		NextStep = Stage->GetStageNumber() <= 1
+			? TEXT("Click: stage 2, where a gunman shoots back     R: shoot it again")
+			: TEXT("Click: back to stage 1     R: shoot it again");
 		PromptColor = Green;
 		break;
 	case EStageState::Failed:
 		Prompt = TEXT("You were hit too many times");
-		NextStep = TEXT("R: try again");
+		NextStep = TEXT("Click: try again     N: back to stage 1");
 		PromptColor = Red;
 		break;
 	}
@@ -135,10 +145,10 @@ void AUspsaHUD::DrawHUD()
 	DrawLineOfText(FString::Printf(TEXT("Points: %d    Hit Factor: %.2f"), S.RawPoints(), S.HitFactor()), 24.f, Y, Green);
 
 	// --- Ammo + health (bottom-right) ---
-	if (AUspsaCharacter* Char = Cast<AUspsaCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	if (Shooter)
 	{
 		float RY = H - 110.f;
-		if (UWeaponComponent* Wpn = Char->GetWeapon())
+		if (UWeaponComponent* Wpn = Shooter->GetWeapon())
 		{
 			const FString AmmoStr = Wpn->IsReloading()
 				? TEXT("Reloading")
@@ -146,7 +156,7 @@ void AUspsaHUD::DrawHUD()
 			DrawLineOfText(AmmoStr, W - 240.f, RY, Wpn->IsReloading() ? Amber : White, 1.2f);
 		}
 		RY += 28.f;
-		const float HP = Char->GetHealth();
+		const float HP = Shooter->GetHealth();
 		DrawLineOfText(FString::Printf(TEXT("Health  %.0f"), HP), W - 240.f, RY,
 			HP > 50.f ? Green : (HP > 20.f ? Amber : Red), 1.2f);
 	}
@@ -154,7 +164,7 @@ void AUspsaHUD::DrawHUD()
 	// --- Controls hint (bottom-center, only before the buzzer) ---
 	if (State == EStageState::Ready || State == EStageState::Standby)
 	{
-		DrawLineOfText(TEXT("WASD move     Mouse aim     Click fire     R reload     Space jump     C crouch     Esc frees the mouse"),
+		DrawLineOfText(TEXT("WASD move     Mouse look     Click fire     Right click aim     R reload     Space jump     C crouch     Esc frees the mouse"),
 			W * 0.5f, H - 34.f, White, 1.f, true);
 	}
 }

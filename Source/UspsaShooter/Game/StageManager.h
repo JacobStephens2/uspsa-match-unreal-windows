@@ -41,6 +41,8 @@ public:
 
 	// ---- HUD accessors ----
 	UFUNCTION(BlueprintPure, Category = "USPSA") EStageState GetState() const { return State; }
+	/** The stage has been over long enough that a click is meant for the next one, not a leftover shot. */
+	UFUNCTION(BlueprintPure, Category = "USPSA") bool IsReadyToMoveOn() const;
 	UFUNCTION(BlueprintPure, Category = "USPSA") int32 GetStageNumber() const { return StageNumber; }
 	UFUNCTION(BlueprintPure, Category = "USPSA") int32 GetThreatsRemaining() const { return ThreatsRemaining; }
 	UFUNCTION(BlueprintPure, Category = "USPSA") float GetElapsedTime() const { return Score.TimeSeconds; }
@@ -54,6 +56,7 @@ private:
 	int32 ThreatsRemaining = 0;
 
 	FStageScore Score;
+	float EndedAt = 0.f;
 	FTimerHandle BuzzerTimer;
 
 	UPROPERTY() TArray<TObjectPtr<AShootableTarget>> Targets;

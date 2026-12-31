@@ -182,7 +182,7 @@ void AStageManager::SpawnStageOne()
 
 	const FVector Steels[] = {
 		FVector(900.f,    0.f, 55.f),
-		FVector(1150.f, -50.f, 55.f),
+		FVector(1150.f, -128.f, 55.f), // seen between the no-shoot and the paper beside it
 		FVector(1400.f, 100.f, 55.f),
 	};
 	for (const FVector& S : Steels)
@@ -404,9 +404,15 @@ void AStageManager::NotifyShooterDown()
 	}
 }
 
+bool AStageManager::IsReadyToMoveOn() const
+{
+	return (State == EStageState::Clear || State == EStageState::Failed) && GetWorld()->GetTimeSeconds() - EndedAt > 1.5f;
+}
+
 void AStageManager::EndStage(EStageState EndState)
 {
 	State = EndState;
+	EndedAt = GetWorld()->GetTimeSeconds();
 
 	if (UUspsaAudioManager* Audio = GetAudioFrom(this))
 	{
